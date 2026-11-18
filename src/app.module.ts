@@ -42,6 +42,7 @@ import { DealsModule } from './deals/deals.module';
 import { DealStageHistoryModule } from './deal-stage-history/deal-stage-history.module';
 import { SalesSeederModule } from './sales-seeder/sales-seeder.module';
 import { MigrationModule } from './migration/migration.module';
+import { HrModule } from './hr/hr.module';
 
 @Module({
   imports: [
@@ -94,6 +95,7 @@ import { MigrationModule } from './migration/migration.module';
     DealsModule,
     SalesSeederModule,
     MigrationModule,
+    HrModule,
   ],
   controllers: [AppController],
   providers: [AppService],
