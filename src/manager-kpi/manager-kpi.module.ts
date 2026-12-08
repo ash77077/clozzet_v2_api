@@ -7,6 +7,7 @@ import { Interaction, InteractionSchema } from '../interactions/schemas/interact
 import { Meeting, MeetingSchema } from '../meetings/schemas/meeting.schema';
 import { ProductDetails, ProductDetailsSchema } from '../product-details/schemas/product-details.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
+import { Deal, DealSchema } from '../deals/schemas/deal.schema';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
       { name: Meeting.name,         schema: MeetingSchema },
       { name: ProductDetails.name,  schema: ProductDetailsSchema },
       { name: User.name,            schema: UserSchema },
+      { name: Deal.name,            schema: DealSchema },
     ]),
   ],
   controllers: [ManagerKpiController],

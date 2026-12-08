@@ -4,7 +4,8 @@ import { Document, Types } from 'mongoose';
 export enum HrDocumentType {
   CONTRACT = 'contract',
   PASSPORT = 'passport',
-  TIN = 'tin',
+  SOCIAL_CARD = 'social_card', // ՀԾՀ — public services number card
+  TIN = 'tin',                  // optional, mainly for foreign employees
   OTHER = 'other',
 }
 

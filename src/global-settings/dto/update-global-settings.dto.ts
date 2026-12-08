@@ -10,4 +10,6 @@ export class UpdateGlobalSettingsDto {
   @IsNumber() @IsOptional() @Min(1) quoteDefaultLeadTimeDays?: number;
   @IsString() @IsOptional() quoteDefaultDeliveryTerms?: string;
   @IsString() @IsOptional() quoteDefaultTermsText?: string;
+
+  @IsString() @IsOptional() defaultSalesUserId?: string;
 }

@@ -50,6 +50,9 @@ export class Meeting extends Document {
   @Prop({ type: Types.ObjectId, ref: 'Customer' })
   customerId?: Types.ObjectId;
 
+  @Prop({ type: Types.ObjectId, ref: 'Deal' })
+  dealId?: Types.ObjectId;
+
   @Prop()
   googleEventId?: string;
 }

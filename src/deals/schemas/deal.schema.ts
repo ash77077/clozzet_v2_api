@@ -81,6 +81,9 @@ export class Deal extends Document {
   @Prop({ type: String })
   nextStepNote?: string;
 
+  @Prop({ type: String })
+  notes?: string;
+
   @Prop({ type: Types.ObjectId, ref: 'LostReason', default: null })
   lostReasonId?: Types.ObjectId | null;
 

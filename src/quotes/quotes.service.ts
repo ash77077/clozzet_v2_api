@@ -121,17 +121,43 @@ export class QuotesService {
       createdBy: userId,
     });
 
-    return doc.save();
+    const saved = await doc.save();
+
+    // Keep deal.quoteIds in sync
+    if (dto.dealId) {
+      try {
+        await this.dealsService.addQuoteId(dto.dealId, (saved as any)._id.toString());
+      } catch (err) {
+        this.logger.error(`Quote created but failed to add to deal ${dto.dealId}: ${err.message}`);
+      }
+    }
+
+    return saved;
   }
 
   async findAll(filters: { dealId?: string; customerId?: string; status?: string; ownerId?: string }, userRole: string): Promise<any[]> {
-    const query: any = {};
+    const query: any = { status: { $ne: 'pending' } };
     if (filters.dealId) query.dealId = filters.dealId;
     if (filters.customerId) query.customerId = filters.customerId;
     if (filters.status) query.status = filters.status;
     if (filters.ownerId) query.ownerId = filters.ownerId;
 
-    const docs = await this.quoteModel.find(query).sort({ createdAt: -1 }).lean().exec();
+    const docs = await this.quoteModel.find(query).sort({ createdAt: -1 }).lean().exec() as any[];
+
+    // Fill missing customerName from the customers collection (batch, one query)
+    const missingIds = [...new Set(
+      docs.filter(d => !d.customerName && d.customerId).map(d => d.customerId),
+    )];
+    if (missingIds.length) {
+      const customers = await this.customersService.findManyByIds(missingIds);
+      const nameMap = new Map(customers.map(c => [(c as any)._id.toString(), (c as any).companyName]));
+      for (const doc of docs) {
+        if (!doc.customerName && doc.customerId) {
+          doc.customerName = nameMap.get(doc.customerId.toString()) ?? undefined;
+        }
+      }
+    }
+
     if (userRole !== 'admin') return docs.map(stripAdminFields);
     return docs;
   }
@@ -173,13 +199,24 @@ export class QuotesService {
     return existing.save();
   }
 
-  async send(id: string): Promise<Quote> {
+  async send(id: string, userId: string): Promise<Quote> {
     const doc = await this.quoteModel.findById(id).exec();
     if (!doc) throw new NotFoundException(`Quote ${id} not found`);
     if (doc.status !== 'draft') throw new BadRequestException('Only draft quotes can be sent');
     doc.status = 'sent';
     doc.sentAt = new Date();
-    return doc.save();
+    const saved = await doc.save();
+
+    // Advance deal to quote_sent if it is currently in an earlier open stage
+    if (doc.dealId) {
+      try {
+        await this.dealsService.advanceToQuoteSent(doc.dealId, userId, doc.number);
+      } catch (err) {
+        this.logger.error(`Quote ${id} sent but failed to advance deal ${doc.dealId}: ${err.message}`);
+      }
+    }
+
+    return saved;
   }
 
   async createNewVersion(id: string, userId: string, ownerName: string, userRole: string): Promise<Quote> {
@@ -204,7 +241,18 @@ export class QuotesService {
       convertedOrderId: undefined,
       previousVersionId: id,
     });
-    return newDoc.save();
+    const savedNew = await newDoc.save();
+
+    // Keep deal.quoteIds in sync for the new version
+    if (existing.dealId) {
+      try {
+        await this.dealsService.addQuoteId(existing.dealId, (savedNew as any)._id.toString());
+      } catch (err) {
+        this.logger.error(`New quote version created but failed to add to deal ${existing.dealId}: ${err.message}`);
+      }
+    }
+
+    return savedNew;
   }
 
   async markAccepted(id: string): Promise<Quote> {
@@ -320,6 +368,8 @@ export class QuotesService {
       quoteId: quoteId,
       dealId: quote.dealId,
       quoteNumber: quote.number,
+      customerId: quote.customerId?.toString(),
+      salesPersonId: userId,
       createdBy: userId,
     };
 
@@ -341,10 +391,17 @@ export class QuotesService {
       this.logger.error(`Order ${orderId} created but failed to link quote ${quoteId}: ${err.message}`);
     }
 
-    // 8. Mark deal as won (pushes orderId + moves to won stage)
+    // 8. Mark deal as won (pushes orderId + moves to won stage) — skip if already won/lost
     let deal: any = null;
     try {
-      deal = await this.dealsService.markWon(quote.dealId, orderId, userId);
+      const dealDoc = await this.dealsService.findOne(quote.dealId);
+      if (dealDoc && dealDoc.stageKey !== 'won' && dealDoc.stageKey !== 'lost') {
+        deal = await this.dealsService.markWon(quote.dealId, orderId, userId);
+      } else if (dealDoc) {
+        // Already terminal — just push orderId so the link exists
+        await this.dealsService.addQuoteId(quote.dealId, quoteId);
+        deal = dealDoc;
+      }
     } catch (err) {
       this.logger.error(`Order ${orderId} created but failed to mark deal ${quote.dealId} as won: ${err.message}`);
     }

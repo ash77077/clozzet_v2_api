@@ -1,6 +1,6 @@
 import {
-  Body, Controller, Delete, Get, Param, Patch, Post,
-  Query, Res, UploadedFile, UseGuards, UseInterceptors, Req,
+  Body, Controller, Delete, Get, Logger, Param, Patch, Post,
+  Query, Res, UploadedFile, UseGuards, UseInterceptors, Req, BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
@@ -36,6 +36,8 @@ const docStorage = diskStorage({
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.ADMIN)
 export class HrController {
+  private readonly logger = new Logger(HrController.name);
+
   constructor(private readonly hr: HrService) {}
 
   // ─── Dashboard ─────────────────────────────────────────────────────────────
@@ -76,7 +78,8 @@ export class HrController {
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
       const allowed = ['application/pdf', 'image/jpeg', 'image/png'];
-      cb(allowed.includes(file.mimetype) ? null : new Error('Invalid file type'), allowed.includes(file.mimetype));
+      if (allowed.includes(file.mimetype)) return cb(null, true);
+      cb(new BadRequestException('Only PDF, JPG or PNG files are allowed'), false);
     },
   }))
   uploadDocument(
@@ -86,7 +89,9 @@ export class HrController {
     @Body('validUntil') validUntil: string,
     @Req() req: any,
   ) {
-    return this.hr.createDocument(employeeId, file, type, validUntil, req.user?.userId);
+    if (!file) throw new BadRequestException('No file received');
+    if (!Object.values(HrDocumentType).includes(type)) throw new BadRequestException('Unknown document type');
+    return this.hr.createDocument(employeeId, file, type, validUntil || undefined, req.user?.userId);
   }
 
   @Get('employees/:id/documents')
@@ -96,7 +101,8 @@ export class HrController {
   async streamFile(@Param('docId') docId: string, @Res() res: Response) {
     const { stream, doc } = await this.hr.streamDocument(docId);
     res.setHeader('Content-Type', doc.mimeType);
-    res.setHeader('Content-Disposition', `inline; filename="${doc.filename}"`);
+    const ascii = doc.filename.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
+    res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(doc.filename)}`);
     stream.pipe(res);
   }
 
@@ -188,6 +194,38 @@ export class HrController {
   @Get('reports/payroll-summary')
   getPayrollSummary(@Query('year') year: string, @Query('month') month: string) {
     return this.hr.getPayrollSummaryData(Number(year), Number(month));
+  }
+
+  @Get('reports/preview')
+  getReportPreview(@Query('key') key: string, @Query('year') year: string, @Query('month') month: string) {
+    return this.hr.getReportPreview(key, Number(year), Number(month));
+  }
+
+  @Get('reports/download')
+  async downloadReport(
+    @Query('key') key: string,
+    @Query('format') format: string,
+    @Query('year') year: string,
+    @Query('month') month: string,
+    @Res() res: Response,
+  ) {
+    try {
+      const buffer = await this.hr.generateReport(key, format, Number(year), Number(month));
+      const isCsv = format === 'csv';
+      const ext = isCsv ? 'csv' : 'xlsx';
+      const mime = isCsv
+        ? 'text/csv; charset=utf-8'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      res.set({
+        'Content-Type': mime,
+        'Content-Disposition': `attachment; filename="${key}-${year}-${month}.${ext}"`,
+        'Content-Length': buffer.length,
+      });
+      res.send(buffer);
+    } catch (e: any) {
+      this.logger.error(`Report error [${key}]: ${e?.message ?? e}`, e?.stack);
+      res.status(e?.status ?? 500).json({ message: e?.message ?? 'Report generation failed' });
+    }
   }
 
   // ─── Settings ───────────────────────────────────────────────────────────────

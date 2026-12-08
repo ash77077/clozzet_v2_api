@@ -10,6 +10,11 @@ import { plainToClass } from 'class-transformer';
 import { InteractionsService } from '../interactions/interactions.service';
 import { InteractionType } from '../interactions/schemas/interaction.schema';
 import { User } from '../users/schemas/user.schema';
+import { Deal } from '../deals/schemas/deal.schema';
+import { ProductDetails } from '../product-details/schemas/product-details.schema';
+
+/** How many months back counts as "recent" activity. */
+const ACTIVE_WINDOW_MONTHS = 12;
 
 @Injectable()
 export class CustomersService {
@@ -18,6 +23,10 @@ export class CustomersService {
     private readonly customerModel: Model<Customer>,
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
+    @InjectModel(Deal.name)
+    private readonly dealModel: Model<Deal>,
+    @InjectModel(ProductDetails.name)
+    private readonly productDetailsModel: Model<ProductDetails>,
     @Inject(forwardRef(() => InteractionsService))
     private readonly interactionsService: InteractionsService,
   ) {}
@@ -51,13 +60,49 @@ export class CustomersService {
     return customer;
   }
 
-  async findAll(): Promise<Customer[]> {
-    return await this.customerModel
+  async findAll(): Promise<any[]> {
+    const customers = await this.customerModel
       .find({ isActive: true })
       .populate('createdBy', 'firstName lastName')
       .populate('assignedTo', 'firstName lastName')
       .sort({ lastContactedAt: -1 })
+      .lean()
       .exec();
+
+    // Single aggregation: earliest nextStepDate per customer among open deals
+    const minStepRows = await this.dealModel.aggregate([
+      {
+        $match: {
+          isDeleted: false,
+          stageKey: { $nin: ['won', 'lost'] },
+          nextStepDate: { $exists: true, $ne: null },
+        },
+      },
+      {
+        $group: {
+          _id: '$customerId',
+          earliestNextStepDate: { $min: '$nextStepDate' },
+        },
+      },
+    ]);
+
+    const stepDateMap = new Map<string, Date>(
+      minStepRows.map((r: any) => [r._id.toString(), r.earliestNextStepDate as Date]),
+    );
+
+    return customers.map((c: any) => ({
+      ...c,
+      earliestNextStepDate: stepDateMap.get(c._id.toString()) ?? null,
+    }));
+  }
+
+  async findManyByIds(ids: string[]): Promise<Pick<Customer, 'companyName'>[]> {
+    if (!ids.length) return [];
+    return this.customerModel
+      .find({ _id: { $in: ids.map(id => new Types.ObjectId(id)) } })
+      .select('companyName')
+      .lean()
+      .exec() as any;
   }
 
   async findById(id: string): Promise<Customer> {
@@ -70,6 +115,20 @@ export class CustomersService {
       throw new NotFoundException(`Customer with ID ${id} not found`);
     }
     return customer;
+  }
+
+  /**
+   * Set assignedTo on a customer only if it is currently empty.
+   * Called automatically when the first deal is created for a customer.
+   */
+  async assignIfUnassigned(
+    customerId: string,
+    ownerId: string,
+    changedByUserId: string,
+  ): Promise<void> {
+    const customer = await this.customerModel.findById(customerId).select('assignedTo').exec();
+    if (!customer || customer.assignedTo) return;
+    await this.reassign(customerId, ownerId, changedByUserId);
   }
 
   async reassign(
@@ -183,6 +242,56 @@ export class CustomersService {
     console.log(`[CLEANUP] Deleted ${result.deletedCount} customers`);
 
     return result.deletedCount || 0;
+  }
+
+  /**
+   * Recalculate and persist the computed status for a single customer.
+   *
+   * Rules:
+   *   Active   — has a won deal within the last ACTIVE_WINDOW_MONTHS months,
+   *              OR has a non-cancelled ProductDetails order within the same window.
+   *   Inactive — has had a won deal or a non-cancelled order at some point,
+   *              but none within the last ACTIVE_WINDOW_MONTHS months.
+   *   Lead     — never had a won deal and never had a non-cancelled order.
+   */
+  async recalculateCustomerStatus(customerId: string): Promise<CustomerStatus> {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - ACTIVE_WINDOW_MONTHS);
+
+    // Check won deals
+    const deals = await this.dealModel
+      .find({ customerId: new Types.ObjectId(customerId), isDeleted: false, stageKey: 'won' })
+      .select('wonAt')
+      .lean()
+      .exec();
+
+    const hasWonEver = deals.length > 0;
+    const recentWon = deals.some(d => d.wonAt && d.wonAt >= cutoff);
+
+    // Check non-cancelled ProductDetails orders linked to this customer
+    const orders = (await this.productDetailsModel
+      .find({ customerId, status: { $ne: 'cancelled' } })
+      .select('createdAt')
+      .lean()
+      .exec()) as Array<{ createdAt?: Date }>;
+
+    const hasOrderEver = orders.length > 0;
+    const recentOrder = orders.some(o => o.createdAt && new Date(o.createdAt) >= cutoff);
+
+    const everHadActivity = hasWonEver || hasOrderEver;
+    const isRecentlyActive = recentWon || recentOrder;
+
+    let newStatus: CustomerStatus;
+    if (isRecentlyActive) {
+      newStatus = CustomerStatus.ACTIVE;
+    } else if (everHadActivity) {
+      newStatus = CustomerStatus.INACTIVE;
+    } else {
+      newStatus = CustomerStatus.LEAD;
+    }
+
+    await this.customerModel.findByIdAndUpdate(customerId, { status: newStatus });
+    return newStatus;
   }
 
   async findByStatus(status: CustomerStatus): Promise<Customer[]> {

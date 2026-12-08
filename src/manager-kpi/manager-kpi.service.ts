@@ -6,6 +6,7 @@ import { Interaction } from '../interactions/schemas/interaction.schema';
 import { Meeting } from '../meetings/schemas/meeting.schema';
 import { ProductDetails } from '../product-details/schemas/product-details.schema';
 import { User } from '../users/schemas/user.schema';
+import { Deal } from '../deals/schemas/deal.schema';
 import { SetGoalDto, SetGoalForAllDto } from './dto/set-goal.dto';
 
 const OPEN_ENDED = 999_999_999;
@@ -72,11 +73,12 @@ function monthRange(year: number, month: number) {
 @Injectable()
 export class ManagerKpiService {
   constructor(
-    @InjectModel(ManagerGoal.name) private goalModel: Model<ManagerGoal>,
-    @InjectModel(Interaction.name) private interactionModel: Model<Interaction>,
-    @InjectModel(Meeting.name)     private meetingModel: Model<Meeting>,
+    @InjectModel(ManagerGoal.name)    private goalModel: Model<ManagerGoal>,
+    @InjectModel(Interaction.name)    private interactionModel: Model<Interaction>,
+    @InjectModel(Meeting.name)        private meetingModel: Model<Meeting>,
     @InjectModel(ProductDetails.name) private orderModel: Model<ProductDetails>,
-    @InjectModel(User.name)        private userModel: Model<User>,
+    @InjectModel(User.name)           private userModel: Model<User>,
+    @InjectModel(Deal.name)           private dealModel: Model<Deal>,
   ) {}
 
   // ── Goals ──────────────────────────────────────────────────────────────────
@@ -190,6 +192,40 @@ export class ManagerKpiService {
     // Next tier the manager hasn't reached yet (null if already at top)
     const nextTier = tiers.find(t => revenue < t.min) ?? null;
 
+    // ── Per-manager deal stats ─────────────────────────────────────────────────
+    const { start: monthStartDate, end: monthEndDate } = monthRange(year, month);
+    const now = new Date();
+
+    const wonAgg = await this.dealModel.aggregate([
+      {
+        $match: {
+          ownerId: userObjId,
+          isDeleted: false,
+          stageKey: 'won',
+          wonAt: { $gte: monthStartDate, $lte: monthEndDate },
+        },
+      },
+      { $group: {
+        _id: null,
+        count: { $sum: 1 },
+        value: { $sum: { $ifNull: ['$estimatedValue', 0] } },
+      } },
+    ]);
+    const wonThisMonth = { count: wonAgg[0]?.count ?? 0, value: wonAgg[0]?.value ?? 0 };
+
+    const openDealsCount = await this.dealModel.countDocuments({
+      ownerId: userObjId,
+      isDeleted: false,
+      stageKey: { $nin: ['won', 'lost'] },
+    });
+
+    const overdueNextSteps = await this.dealModel.countDocuments({
+      ownerId: userObjId,
+      isDeleted: false,
+      stageKey: { $nin: ['won', 'lost'] },
+      nextStepDate: { $lt: now },
+    });
+
     return {
       userId,
       managerName,
@@ -202,6 +238,9 @@ export class ManagerKpiService {
       commission,
       tiers,         // all tiers with colors, used for the progression track
       nextTier,      // upcoming tier (null when at max) — drives progress bar UI
+      wonThisMonth,
+      openDeals: openDealsCount,
+      overdueNextSteps,
       goal: goal
         ? {
             targetInteractions: goal.targetInteractions,

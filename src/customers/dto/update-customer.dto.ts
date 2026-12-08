@@ -1,6 +1,5 @@
-import { IsString, IsEmail, IsEnum, IsOptional, IsISO8601, IsArray, ValidateNested, ValidateIf } from 'class-validator';
+import { IsString, IsEmail, IsOptional, IsISO8601, IsArray, ValidateNested, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CustomerStatus } from '../schemas/customer.schema';
 import { ContactPersonDto } from './create-customer.dto';
 
 export class UpdateCustomerDto {
@@ -27,9 +26,7 @@ export class UpdateCustomerDto {
   @IsOptional()
   contacts?: ContactPersonDto[];
 
-  @IsEnum(CustomerStatus)
-  @IsOptional()
-  status?: CustomerStatus;
+  // status is computed — not accepted from client
 
   @IsString()
   @IsOptional()

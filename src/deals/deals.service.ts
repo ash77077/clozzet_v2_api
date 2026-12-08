@@ -1,8 +1,11 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
+  Inject,
   Logger,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -12,6 +15,12 @@ import { DealStageHistoryService } from '../deal-stage-history/deal-stage-histor
 import { CreateDealDto } from './dto/create-deal.dto';
 import { UpdateDealDto } from './dto/update-deal.dto';
 import { User } from '../users/schemas/user.schema';
+import { CustomersService } from '../customers/customers.service';
+import { Quote } from '../quotes/schemas/quote.schema';
+import { LostReason } from '../lost-reasons/schemas/lost-reason.schema';
+
+/** Stage keys that require at least one sent/accepted quote before entry. */
+const QUOTE_REQUIRED_STAGES = new Set(['quote_sent', 'negotiation']);
 
 export interface DealFilters {
   ownerId?: string;
@@ -24,8 +33,12 @@ export interface UpdateStageOptions {
   note?: string;
   lostReasonId?: string;
   lostComment?: string;
-  // If true (used by markWon), skip the "must have orderId" validation
+  /** If true (admin override) skip the "must have orderId" check on won. */
   allowEmptyOrderIds?: boolean;
+  /** True when this is a reopen (won/lost → open). Admin-only. */
+  isReopen?: boolean;
+  /** True for internal system moves (e.g. auto-advance to quote_sent) that bypass nextStepDate check. */
+  systemMove?: boolean;
 }
 
 @Injectable()
@@ -37,7 +50,11 @@ export class DealsService {
     @InjectModel(PipelineStage.name)
     private readonly pipelineStageModel: Model<PipelineStage>,
     @InjectModel(User.name) private readonly userModel: Model<User>,
+    @InjectModel(Quote.name) private readonly quoteModel: Model<Quote>,
+    @InjectModel(LostReason.name) private readonly lostReasonModel: Model<LostReason>,
     private readonly historyService: DealStageHistoryService,
+    @Inject(forwardRef(() => CustomersService))
+    private readonly customersService: CustomersService,
   ) {}
 
   async create(dto: CreateDealDto, userId: string): Promise<Deal> {
@@ -46,12 +63,19 @@ export class DealsService {
       throw new BadRequestException(`Invalid stageId: ${dto.stageId}`);
     }
 
+    if (stage.type === 'open' && !dto.nextStepDate) {
+      throw new BadRequestException({
+        message: 'errors.pipeline.nextStepRequired',
+        errorKey: 'errors.pipeline.nextStepRequired',
+      });
+    }
+
     const deal = new this.dealModel({
       title: dto.title,
       customerId: new Types.ObjectId(dto.customerId),
-      contactPersonId: dto.contactPersonId
+      contactPersonId: dto.contactPersonId && Types.ObjectId.isValid(dto.contactPersonId)
         ? new Types.ObjectId(dto.contactPersonId)
-        : null,
+        : (dto.contactPersonId ?? null),
       ownerId: new Types.ObjectId(dto.ownerId),
       stageId: stage._id,
       stageKey: stage.key,
@@ -71,6 +95,13 @@ export class DealsService {
     });
 
     await deal.save();
+
+    // Auto-assign customer to deal owner when customer has no assignee
+    await this.customersService.assignIfUnassigned(
+      dto.customerId,
+      dto.ownerId,
+      userId,
+    );
 
     // Initial history entry
     const user = await this.userModel.findById(userId).exec();
@@ -126,8 +157,10 @@ export class DealsService {
   async update(id: string, dto: UpdateDealDto): Promise<Deal> {
     const update: Record<string, any> = { ...dto };
     if (dto.customerId) update.customerId = new Types.ObjectId(dto.customerId);
-    if (dto.contactPersonId)
-      update.contactPersonId = new Types.ObjectId(dto.contactPersonId);
+    if (dto.contactPersonId !== undefined)
+      update.contactPersonId = dto.contactPersonId && Types.ObjectId.isValid(dto.contactPersonId)
+        ? new Types.ObjectId(dto.contactPersonId)
+        : (dto.contactPersonId ?? null);
     if (dto.ownerId) update.ownerId = new Types.ObjectId(dto.ownerId);
     if (dto.expectedCloseDate)
       update.expectedCloseDate = new Date(dto.expectedCloseDate);
@@ -161,29 +194,77 @@ export class DealsService {
       throw new BadRequestException(`Invalid stageId: ${newStageId}`);
     }
 
-    // Transition validation
-    if (newStage.key === 'lost') {
-      if (!opts.lostReasonId) {
-        throw new BadRequestException(
-          'lostReasonId is required when moving to "lost" stage',
-        );
+    const fromTerminal = deal.stageKey === 'won' || deal.stageKey === 'lost';
+
+    // ── Reopen rule (won/lost → open) ───────────────────────────────────────
+    if (fromTerminal && newStage.type === 'open') {
+      if (!opts.isReopen) {
+        throw new ForbiddenException({
+          message: 'errors.pipeline.reopenRequiresAdmin',
+          errorKey: 'errors.pipeline.reopenRequiresAdmin',
+        });
+      }
+      if (!opts.note?.trim()) {
+        throw new BadRequestException({
+          message: 'errors.pipeline.reopenNoteRequired',
+          errorKey: 'errors.pipeline.reopenNoteRequired',
+        });
       }
     }
 
+    // ── Prevent open → open move from terminal without reopen flag ───────────
+    if (fromTerminal && !opts.isReopen && newStage.type !== 'open') {
+      // Terminal → another terminal (e.g. won → lost) is handled below normally
+    }
+
+    // ── Quote required (quote_sent, negotiation) ─────────────────────────────
+    if (QUOTE_REQUIRED_STAGES.has(newStage.key)) {
+      const sentQuote = await this.quoteModel.findOne({
+        dealId: id,
+        status: { $in: ['sent', 'accepted'] },
+      }).lean().exec();
+      if (!sentQuote) {
+        throw new BadRequestException({
+          message: 'errors.pipeline.quoteRequired',
+          errorKey: 'errors.pipeline.quoteRequired',
+        });
+      }
+    }
+
+    // ── Won rule ─────────────────────────────────────────────────────────────
     if (newStage.key === 'won' && !opts.allowEmptyOrderIds) {
       if (!deal.orderIds || deal.orderIds.length === 0) {
-        throw new BadRequestException(
-          'At least one orderId is required before moving to "won" stage',
-        );
+        throw new BadRequestException({
+          message: 'errors.pipeline.orderRequired',
+          errorKey: 'errors.pipeline.orderRequired',
+        });
       }
     }
 
-    if (newStage.type === 'open') {
+    // ── Lost rule ────────────────────────────────────────────────────────────
+    if (newStage.key === 'lost') {
+      if (!opts.lostReasonId) {
+        throw new BadRequestException({
+          message: 'errors.pipeline.lostReasonRequired',
+          errorKey: 'errors.pipeline.lostReasonRequired',
+        });
+      }
+      const reason = await this.lostReasonModel.findById(opts.lostReasonId).lean().exec() as any;
+      if (reason?.requiresComment && !opts.lostComment?.trim()) {
+        throw new BadRequestException({
+          message: 'errors.pipeline.lostCommentRequired',
+          errorKey: 'errors.pipeline.lostCommentRequired',
+        });
+      }
+    }
+
+    // ── Next step required when moving to an open stage ──────────────────────
+    if (newStage.type === 'open' && !opts.isReopen && !opts.systemMove) {
       if (!deal.nextStepDate) {
-        // Soft warning per spec (frontend handles the UX); do not hard-block.
-        this.logger.warn(
-          `Deal ${id} moved to open stage ${newStage.key} without nextStepDate`,
-        );
+        throw new BadRequestException({
+          message: 'errors.pipeline.nextStepRequired',
+          errorKey: 'errors.pipeline.nextStepRequired',
+        });
       }
     }
 
@@ -205,6 +286,12 @@ export class DealsService {
       }
       if (opts.lostComment !== undefined) deal.lostComment = opts.lostComment;
     }
+    if (opts.isReopen) {
+      deal.wonAt = undefined;
+      deal.lostAt = undefined;
+      deal.lostReasonId = null;
+      deal.lostComment = undefined;
+    }
 
     await deal.save();
 
@@ -223,6 +310,16 @@ export class DealsService {
       changedByName,
       note: opts.note,
     });
+
+    // Recalculate customer status whenever a deal moves to/from a terminal stage
+    if (
+      newStage.key === 'won' ||
+      newStage.key === 'lost' ||
+      fromStageKey === 'won' ||
+      fromStageKey === 'lost'
+    ) {
+      await this.customersService.recalculateCustomerStatus(deal.customerId.toString());
+    }
 
     return this.findOne(id);
   }
@@ -263,9 +360,10 @@ export class DealsService {
     userId: string,
   ): Promise<Deal> {
     if (!lostReasonId) {
-      throw new BadRequestException(
-        'lostReasonId is required to mark a deal as lost',
-      );
+      throw new BadRequestException({
+        message: 'errors.pipeline.lostReasonRequired',
+        errorKey: 'errors.pipeline.lostReasonRequired',
+      });
     }
 
     const lostStage = await this.pipelineStageModel
@@ -282,6 +380,84 @@ export class DealsService {
       lostComment,
       note: 'Marked lost',
     });
+  }
+
+  /**
+   * Reopen a won or lost deal back to an open stage. Admin-only; note required.
+   * Clears wonAt, lostAt, lostReasonId.
+   */
+  async reopen(id: string, stageId: string, userId: string, note: string): Promise<Deal> {
+    const stage = await this.pipelineStageModel.findById(stageId).exec();
+    if (!stage || stage.type !== 'open') {
+      throw new BadRequestException({
+        message: 'errors.pipeline.reopenInvalidStage',
+        errorKey: 'errors.pipeline.reopenInvalidStage',
+      });
+    }
+    return this.updateStage(id, stageId, userId, {
+      note,
+      isReopen: true,
+    });
+  }
+
+  /** Add a quoteId to deal.quoteIds (idempotent). Non-throwing — caller logs errors. */
+  async addQuoteId(dealId: string, quoteId: string): Promise<void> {
+    if (!dealId || !quoteId) return;
+    await this.dealModel
+      .findByIdAndUpdate(dealId, { $addToSet: { quoteIds: quoteId } })
+      .exec();
+  }
+
+  /**
+   * Move deal to quote_sent if it is currently in an earlier open stage.
+   * Never moves deals backward, never touches won / lost deals.
+   */
+  async advanceToQuoteSent(dealId: string, userId: string, quoteNumber: string): Promise<void> {
+    if (!dealId) return;
+    const deal = await this.dealModel.findById(dealId).exec();
+    if (!deal || deal.isDeleted) return;
+    // Never touch terminal stages
+    if (deal.stageKey === 'won' || deal.stageKey === 'lost') return;
+
+    const quoteSentStage = await this.pipelineStageModel
+      .findOne({ key: 'quote_sent' })
+      .exec();
+    if (!quoteSentStage) return;
+
+    // Also fetch the current stage to compare order numbers
+    const currentStage = await this.pipelineStageModel
+      .findById(deal.stageId)
+      .exec();
+    if (!currentStage) return;
+
+    // Only advance — never move backward
+    if ((currentStage.order ?? 0) >= (quoteSentStage.order ?? 0)) return;
+
+    await this.updateStage(
+      dealId,
+      (quoteSentStage as any)._id.toString(),
+      userId,
+      { note: `Գնառաջարկ ${quoteNumber} ուղարկված`, systemMove: true },
+    );
+  }
+
+  /**
+   * Reassign all open (non-won, non-lost, non-deleted) deals for a customer
+   * to a new owner. Used when the customer's assignee changes.
+   */
+  async reassignOpenDealsForCustomer(
+    customerId: string,
+    newOwnerId: string,
+  ): Promise<number> {
+    const result = await this.dealModel.updateMany(
+      {
+        customerId: new Types.ObjectId(customerId),
+        isDeleted: false,
+        stageKey: { $nin: ['won', 'lost'] },
+      },
+      { ownerId: new Types.ObjectId(newOwnerId) },
+    );
+    return result.modifiedCount;
   }
 
   async softDelete(id: string, userId: string): Promise<Deal> {

@@ -67,6 +67,10 @@ export class UpdateDealDto {
   nextStepNote?: string;
 
   @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   orderIds?: string[];

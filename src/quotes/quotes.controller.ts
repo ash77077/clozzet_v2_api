@@ -57,8 +57,8 @@ export class QuotesController {
   }
 
   @Post(':id/send')
-  send(@Param('id') id: string) {
-    return this.quotesService.send(id);
+  send(@Param('id') id: string, @Req() req: any) {
+    return this.quotesService.send(id, req.user.userId);
   }
 
   @Post(':id/new-version')

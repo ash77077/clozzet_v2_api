@@ -45,6 +45,17 @@ export class UsersController {
     });
   }
 
+  @Get('managers')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  @ApiOperation({ summary: 'Get active admin/manager users (for owner pickers)' })
+  async findManagers() {
+    const users = await this.usersService.findManagers();
+    return users.map(user => {
+      const { password, ...u } = user.toObject();
+      return u;
+    });
+  }
+
   @Post('send-reset-email')
   @Roles(Role.ADMIN, Role.MANAGER)
   @HttpCode(HttpStatus.OK)

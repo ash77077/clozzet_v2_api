@@ -17,6 +17,7 @@ import {
   ChangeStageDto,
   MarkLostDto,
   MarkWonDto,
+  ReopenDealDto,
 } from './dto/change-stage.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -99,6 +100,26 @@ export class DealsController {
       dto.lostComment,
       user.userId,
     );
+  }
+
+  @Patch(':id/reopen')
+  @Roles(Role.ADMIN)
+  reopen(
+    @Param('id') id: string,
+    @Body() dto: ReopenDealDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.dealsService.reopen(id, dto.stageId, user.userId, dto.note);
+  }
+
+  @Patch('customer/:customerId/reassign-open')
+  reassignOpenDeals(
+    @Param('customerId') customerId: string,
+    @Body('newOwnerId') newOwnerId: string,
+  ) {
+    return this.dealsService
+      .reassignOpenDealsForCustomer(customerId, newOwnerId)
+      .then(count => ({ updated: count }));
   }
 
   @Delete(':id')

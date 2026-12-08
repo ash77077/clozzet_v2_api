@@ -149,7 +149,7 @@ export function calcPay(
 
   if (employee.payType === 'daily_wage') {
     earned = Math.round(daysWorked * employee.rate);
-    basis = `${employee.rate} AMD/day`;
+    basis = `${employee.rate.toLocaleString("en-US")} AMD / day`;
   } else {
     // Monthly salary: half = rate / 2 per payday
     const halfSalary = Math.round(employee.rate / 2);
@@ -186,7 +186,7 @@ export function calcPay(
         earned = Math.max(0, earned - absenceDeduction);
       }
     }
-    basis = `${employee.rate.toLocaleString()} AMD/month`;
+    basis = `${employee.rate.toLocaleString("en-US")} AMD / month`;
   }
 
   // --- Adjustments for this payday ---

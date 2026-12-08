@@ -7,6 +7,7 @@ import { ProductDetailsDeadlineScheduler } from './product-details-deadline.sche
 import { ProductDetails, ProductDetailsSchema } from './schemas/product-details.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TelegramModule } from '../telegram/telegram.module';
+import { CustomersModule } from '../customers/customers.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { TelegramModule } from '../telegram/telegram.module';
     ]),
     forwardRef(() => NotificationsModule),
     TelegramModule,
+    forwardRef(() => CustomersModule),
   ],
   controllers: [ProductDetailsController],
   providers: [ProductDetailsService, ProductDetailsEmailService, ProductDetailsDeadlineScheduler],

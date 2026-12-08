@@ -33,6 +33,10 @@ export class CreateHrEmployeeDto {
   @IsString() @IsOptional() passportNumber?: string;
 
   @IsString() @IsOptional()
+  @Matches(/^\d{10}$/, { message: 'ՀԾՀ must be exactly 10 digits' })
+  psn?: string;
+
+  @IsString() @IsOptional()
   @Length(8, 8, { message: 'TIN must be exactly 8 digits' })
   @Matches(/^\d{8}$/, { message: 'TIN must be 8 digits' })
   tin?: string;

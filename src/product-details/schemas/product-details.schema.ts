@@ -239,6 +239,12 @@ export class ProductDetails {
 
   @Prop({ type: String })
   quoteNumber?: string;
+
+  @Prop({ type: String })
+  customerId?: string;
+
+  @Prop({ type: String })
+  salesPersonId?: string;
 }
 
 export const ProductDetailsSchema = SchemaFactory.createForClass(ProductDetails);

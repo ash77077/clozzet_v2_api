@@ -6,6 +6,7 @@ import {CreateProductDetailsDto} from './dto/create-product-details.dto';
 import {ProductDetailsEmailService} from './product-details-email.service';
 import {NotificationsGateway} from '../notifications/notifications.gateway';
 import {NotificationsService} from '../notifications/notifications.service';
+import {CustomersService} from '../customers/customers.service';
 
 @Injectable()
 export class ProductDetailsService {
@@ -17,6 +18,8 @@ export class ProductDetailsService {
     private notificationsGateway: NotificationsGateway,
     @Inject(forwardRef(() => NotificationsService))
     private notificationsService: NotificationsService,
+    @Inject(forwardRef(() => CustomersService))
+    private customersService: CustomersService,
   ) {}
 
   async create(createProductDetailsDto: CreateProductDetailsDto): Promise<ProductDetails> {
@@ -43,6 +46,12 @@ export class ProductDetailsService {
       // Send email notification to manufacturing team (non-blocking — don't fail the order if email fails)
       this.productDetailsEmailService.sendProductDetailsEmail(createProductDetailsDto)
         .catch(err => console.error('Failed to send manufacturing email:', err));
+
+      // Recalculate customer status when a new order is created
+      if (createProductDetailsDto.customerId) {
+        this.customersService.recalculateCustomerStatus(createProductDetailsDto.customerId)
+          .catch(err => console.error('Failed to recalculate customer status after order create:', err));
+      }
 
       return savedProductDetails.toObject();
     } catch (error) {
@@ -130,6 +139,8 @@ export class ProductDetailsService {
   }
 
   async updateStatus(id: string, status: string): Promise<ProductDetails> {
+    const current = await this.productDetailsModel.findById(id).select('status customerId').lean().exec();
+
     const updatedProductDetails = await this.productDetailsModel
       .findByIdAndUpdate(
         id,
@@ -140,6 +151,13 @@ export class ProductDetailsService {
 
     if (!updatedProductDetails) {
       throw new BadRequestException(`Product details with ID ${id} not found`);
+    }
+
+    // Recalculate when cancellation changes (order cancelled or un-cancelled)
+    const customerId = current?.customerId ?? updatedProductDetails.customerId;
+    if (customerId && (status === 'cancelled' || current?.status === 'cancelled')) {
+      this.customersService.recalculateCustomerStatus(customerId)
+        .catch(err => console.error('Failed to recalculate customer status after order status change:', err));
     }
 
     return updatedProductDetails.toObject();

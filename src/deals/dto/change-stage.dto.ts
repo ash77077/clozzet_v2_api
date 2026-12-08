@@ -34,3 +34,11 @@ export class MarkLostDto {
   @IsString()
   lostComment?: string;
 }
+
+export class ReopenDealDto {
+  @IsString()
+  stageId: string;
+
+  @IsString()
+  note: string;
+}

@@ -40,6 +40,8 @@ export class PipelineStagesService {
     if (dto.nameHy !== undefined) safe.nameHy = dto.nameHy;
     if (dto.nameEn !== undefined) safe.nameEn = dto.nameEn;
     if (dto.probability !== undefined) safe.probability = dto.probability;
+    if (dto.order !== undefined) safe.order = dto.order;
+    if (dto.isActive !== undefined) safe.isActive = dto.isActive;
 
     if (Object.keys(safe).length === 0) {
       throw new BadRequestException('No updatable fields provided');

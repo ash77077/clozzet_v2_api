@@ -54,7 +54,8 @@ export class HrEmployee extends Document {
 
   @Prop() bankAccount?: string;
   @Prop() passportNumber?: string;
-  @Prop() tin?: string;
+  @Prop() psn?: string; // ՀԾՀ, 10 digits — what SRC needs to register an employee
+  @Prop() tin?: string; // optional, mainly for foreign employees
 
   @Prop({ type: Boolean, default: true }) fundedPensionApplies: boolean;
   @Prop() notes?: string;

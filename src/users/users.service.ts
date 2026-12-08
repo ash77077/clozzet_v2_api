@@ -52,4 +52,11 @@ export class UsersService {
   async activate(id: string): Promise<UserDocument> {
     return this.update(id, { isActive: true });
   }
+
+  async findManagers(): Promise<UserDocument[]> {
+    return this.userModel
+      .find({ role: { $in: ['admin', 'manager'] }, isActive: true })
+      .sort({ firstName: 1 })
+      .exec();
+  }
 }

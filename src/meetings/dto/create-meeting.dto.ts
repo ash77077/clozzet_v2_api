@@ -42,6 +42,10 @@ export class CreateMeetingDto {
   customerId?: string;
 
   @IsOptional()
+  @IsString()
+  dealId?: string;
+
+  @IsOptional()
   @IsBoolean()
   inviteCustomer?: boolean;
 

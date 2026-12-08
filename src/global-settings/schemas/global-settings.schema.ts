@@ -15,6 +15,9 @@ export class GlobalSettings extends Document {
   @Prop({ type: Number, default: 20 }) quoteDefaultLeadTimeDays: number;
   @Prop({ type: String }) quoteDefaultDeliveryTerms?: string;
   @Prop({ type: String }) quoteDefaultTermsText?: string;
+
+  // Website inquiry routing
+  @Prop({ type: String }) defaultSalesUserId?: string;
 }
 
 export const GlobalSettingsSchema = SchemaFactory.createForClass(GlobalSettings);
