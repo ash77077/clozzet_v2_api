@@ -504,4 +504,29 @@ export class CreateProductDetailsDto {
   @IsOptional()
   @IsNumber()
   expectedRevenue?: number;
+
+  @ApiProperty({ description: 'CRM customer ID', required: false })
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
+  @ApiProperty({ description: 'User ID of the sales person', required: false })
+  @IsOptional()
+  @IsString()
+  salesPersonId?: string;
+
+  @ApiProperty({ description: 'CRM deal ID this order was created from', required: false })
+  @IsOptional()
+  @IsString()
+  dealId?: string;
+
+  @ApiProperty({ description: 'Quote ID this order was converted from', required: false })
+  @IsOptional()
+  @IsString()
+  quoteId?: string;
+
+  @ApiProperty({ description: 'Quote number for display', required: false })
+  @IsOptional()
+  @IsString()
+  quoteNumber?: string;
 }

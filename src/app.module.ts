@@ -28,6 +28,22 @@ import { ExpoSalesModule } from './expo-sales/expo-sales.module';
 import { EmployeesModule } from './employees/employees.module';
 import { MeetingsModule } from './meetings/meetings.module';
 import { ManagerKpiModule } from './manager-kpi/manager-kpi.module';
+import { ClothTypesModule } from './cloth-types/cloth-types.module';
+import { FabricTypesModule } from './fabric-types/fabric-types.module';
+import { ConsumptionTemplatesModule } from './consumption-templates/consumption-templates.module';
+import { FabricColorsModule } from './fabric-colors/fabric-colors.module';
+import { SuppliersModule } from './suppliers/suppliers.module';
+import { PurchasesModule } from './purchases/purchases.module';
+import { GlobalSettingsModule } from './global-settings/global-settings.module';
+import { ProductionNormsModule } from './production-norms/production-norms.module';
+import { PipelineStagesModule } from './pipeline-stages/pipeline-stages.module';
+import { LostReasonsModule } from './lost-reasons/lost-reasons.module';
+import { DealsModule } from './deals/deals.module';
+import { DealStageHistoryModule } from './deal-stage-history/deal-stage-history.module';
+import { SalesSeederModule } from './sales-seeder/sales-seeder.module';
+import { MigrationModule } from './migration/migration.module';
+import { HrModule } from './hr/hr.module';
+import { InquiriesModule } from './inquiries/inquiries.module';
 
 @Module({
   imports: [
@@ -66,6 +82,22 @@ import { ManagerKpiModule } from './manager-kpi/manager-kpi.module';
     EmployeesModule,
     MeetingsModule,
     ManagerKpiModule,
+    ClothTypesModule,
+    FabricTypesModule,
+    ConsumptionTemplatesModule,
+    FabricColorsModule,
+    SuppliersModule,
+    PurchasesModule,
+    GlobalSettingsModule,
+    ProductionNormsModule,
+    PipelineStagesModule,
+    LostReasonsModule,
+    DealStageHistoryModule,
+    DealsModule,
+    SalesSeederModule,
+    MigrationModule,
+    HrModule,
+    InquiriesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

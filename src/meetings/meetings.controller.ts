@@ -49,6 +49,14 @@ export class MeetingsController {
     return { success: true, message: 'Customer meetings retrieved successfully', data };
   }
 
+  @Get('by-deal/:dealId')
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN, Role.MANAGER)
+  async findByDeal(@Param('dealId') dealId: string) {
+    const data = await this.meetingsService.findByDeal(dealId);
+    return { success: true, message: 'Deal meetings retrieved successfully', data };
+  }
+
   @Get(':id')
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN, Role.MANAGER)

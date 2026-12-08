@@ -229,6 +229,22 @@ export class ProductDetails {
   // Used by the scheduler to ensure at most one notification per order per day.
   @Prop({ type: String })
   deadlineNotifiedDate?: string;
+
+  // Sales pipeline linkage — optional, non-breaking
+  @Prop({ type: String })
+  quoteId?: string;
+
+  @Prop({ type: String })
+  dealId?: string;
+
+  @Prop({ type: String })
+  quoteNumber?: string;
+
+  @Prop({ type: String })
+  customerId?: string;
+
+  @Prop({ type: String })
+  salesPersonId?: string;
 }
 
 export const ProductDetailsSchema = SchemaFactory.createForClass(ProductDetails);

@@ -27,6 +27,7 @@ export class MeetingsService {
     if (userId) data.createdBy = new Types.ObjectId(userId);
     if (createdByName) data.createdByName = createdByName;
     if (dto.customerId) data.customerId = new Types.ObjectId(dto.customerId);
+    if (dto.dealId) data.dealId = new Types.ObjectId(dto.dealId);
     const meeting = new this.meetingModel(data);
     const saved = await meeting.save();
 
@@ -107,6 +108,13 @@ export class MeetingsService {
       .exec();
   }
 
+  async findByDeal(dealId: string): Promise<Meeting[]> {
+    return this.meetingModel
+      .find({ dealId: new Types.ObjectId(dealId) })
+      .sort({ meetingDate: -1 })
+      .exec();
+  }
+
   async findAll(): Promise<Meeting[]> {
     return this.meetingModel
       .find()
@@ -122,8 +130,11 @@ export class MeetingsService {
   }
 
   async update(id: string, updateData: Partial<CreateMeetingDto>): Promise<Meeting> {
+    const data: any = { ...updateData };
+    if (updateData.dealId) data.dealId = new Types.ObjectId(updateData.dealId);
+    else if (updateData.dealId === null) data.dealId = null;
     const meeting = await this.meetingModel
-      .findByIdAndUpdate(id, updateData, { new: true })
+      .findByIdAndUpdate(id, data, { new: true })
       .exec();
     if (!meeting) throw new NotFoundException(`Meeting ${id} not found`);
     return meeting;

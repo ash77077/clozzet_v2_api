@@ -8,6 +8,7 @@ export enum CustomerStatus {
 }
 
 export interface ContactPerson {
+  _id?: string;
   contactPerson: string;
   position?: string;
   phone?: string;
@@ -39,7 +40,18 @@ export class Customer extends Document {
   @Prop()
   email?: string;
 
-  @Prop({ type: Array, default: [] })
+  @Prop({
+    type: [
+      {
+        contactPerson: { type: String, required: true },
+        position:      { type: String },
+        phone:         { type: String },
+        email:         { type: String },
+        linkedinPage:  { type: String },
+      },
+    ],
+    default: [],
+  })
   contacts?: ContactPerson[];
 
   @Prop({

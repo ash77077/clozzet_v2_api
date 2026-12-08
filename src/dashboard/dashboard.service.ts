@@ -4,6 +4,9 @@ import {Model} from 'mongoose';
 import {User, UserDocument} from '../users/schemas/user.schema';
 import {Company, CompanyDocument} from '../companies/schemas/company.schema';
 import {ProductDetailsService} from '../product-details/product-details.service';
+import {Deal} from '../deals/schemas/deal.schema';
+import {Quote} from '../quotes/schemas/quote.schema';
+import {ProductDetails} from '../product-details/schemas/product-details.schema';
 
 export interface DashboardStats {
   totalUsers: number;
@@ -44,11 +47,48 @@ export interface AdminDashboardData {
   monthlyOrderData: any[];
 }
 
+export interface SalesSummary {
+  pipeline: {
+    openValue: number;
+    openWeightedValue: number;
+    openCount: number;
+  };
+  dealsWonThisMonth: {
+    count: number;
+    value: number;
+  };
+  winRate90d: number; // 0–100
+  overdueDeals: {
+    count: number;
+  };
+  ordersUnpaid: {
+    count: number;
+    remainingSum: number;
+  };
+  quotesSentWaiting: {
+    count: number;
+  };
+  orderStatusCounts: {
+    pending: number;
+    waiting_for_info: number;
+    in_progress: number;
+    printing: number;
+    quality_check: number;
+    packaging: number;
+    done: number;
+    on_hold: number;
+    cancelled: number;
+  };
+}
+
 @Injectable()
 export class DashboardService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(Company.name) private companyModel: Model<CompanyDocument>,
+    @InjectModel(Deal.name) private dealModel: Model<Deal>,
+    @InjectModel(Quote.name) private quoteModel: Model<Quote>,
+    @InjectModel(ProductDetails.name) private productDetailsModel: Model<ProductDetails>,
     private productDetailsService: ProductDetailsService,
   ) {}
 
@@ -267,6 +307,125 @@ export class DashboardService {
           orders: 0,
           spent: 0,
         },
+      },
+    };
+  }
+
+  async getSalesSummary(): Promise<SalesSummary> {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd   = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    const d90ago     = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+
+    // ── Open pipeline ──────────────────────────────────────────────────────────
+    const openDealsAgg = await this.dealModel.aggregate([
+      { $match: { isDeleted: false, stageKey: { $nin: ['won', 'lost'] } } },
+      { $group: {
+        _id: null,
+        openCount:         { $sum: 1 },
+        openValue:         { $sum: { $ifNull: ['$estimatedValue', 0] } },
+        openWeightedValue: { $sum: { $multiply: [
+          { $ifNull: ['$estimatedValue', 0] },
+          { $divide: [{ $ifNull: ['$probability', 0] }, 100] },
+        ] } },
+      } },
+    ]);
+    const openPipeline = openDealsAgg[0] ?? { openCount: 0, openValue: 0, openWeightedValue: 0 };
+
+    // ── Won this month ─────────────────────────────────────────────────────────
+    const wonAgg = await this.dealModel.aggregate([
+      { $match: { isDeleted: false, stageKey: 'won', wonAt: { $gte: monthStart, $lte: monthEnd } } },
+      { $group: {
+        _id: null,
+        count: { $sum: 1 },
+        value: { $sum: { $ifNull: ['$estimatedValue', 0] } },
+      } },
+    ]);
+    const wonThisMonth = wonAgg[0] ?? { count: 0, value: 0 };
+
+    // ── Win rate last 90 days ──────────────────────────────────────────────────
+    const closedAgg = await this.dealModel.aggregate([
+      {
+        $match: {
+          isDeleted: false,
+          stageKey: { $in: ['won', 'lost'] },
+          $or: [
+            { wonAt:  { $gte: d90ago } },
+            { lostAt: { $gte: d90ago } },
+          ],
+        },
+      },
+      { $group: {
+        _id: '$stageKey',
+        count: { $sum: 1 },
+      } },
+    ]);
+    const closedMap: Record<string, number> = {};
+    for (const row of closedAgg) closedMap[row._id] = row.count;
+    const wonCount  = closedMap['won']  ?? 0;
+    const lostCount = closedMap['lost'] ?? 0;
+    const totalClosed = wonCount + lostCount;
+    const winRate90d = totalClosed > 0 ? Math.round((wonCount / totalClosed) * 100) : 0;
+
+    // ── Open deals with overdue next step ─────────────────────────────────────
+    const overdueCount = await this.dealModel.countDocuments({
+      isDeleted: false,
+      stageKey: { $nin: ['won', 'lost'] },
+      nextStepDate: { $lt: now },
+    });
+
+    // ── Delivered but not fully paid orders ───────────────────────────────────
+    const unpaidAgg = await this.productDetailsModel.aggregate([
+      {
+        $match: {
+          manufacturingStatus: 'done',
+          paymentStatus: { $in: ['not_paid', 'deposit', 'partial'] },
+        },
+      },
+      { $group: {
+        _id: null,
+        count: { $sum: 1 },
+        totalExpected: { $sum: { $ifNull: ['$expectedRevenue', 0] } },
+        totalPaid:     { $sum: { $ifNull: ['$paidAmount', 0] } },
+      } },
+    ]);
+    const unpaid = unpaidAgg[0] ?? { count: 0, totalExpected: 0, totalPaid: 0 };
+    const remainingSum = Math.max(0, unpaid.totalExpected - unpaid.totalPaid);
+
+    // ── Quotes sent and waiting (status = 'sent') ─────────────────────────────
+    const sentQuotesCount = await this.quoteModel.countDocuments({ status: 'sent' });
+
+    // ── Order status counts ────────────────────────────────────────────────────
+    const statusAgg = await this.productDetailsModel.aggregate([
+      { $group: { _id: '$manufacturingStatus', count: { $sum: 1 } } },
+    ]);
+    const sc: Record<string, number> = {};
+    for (const row of statusAgg) sc[row._id ?? 'unknown'] = row.count;
+
+    return {
+      pipeline: {
+        openValue:         Math.round(openPipeline.openValue),
+        openWeightedValue: Math.round(openPipeline.openWeightedValue),
+        openCount:         openPipeline.openCount,
+      },
+      dealsWonThisMonth: {
+        count: wonThisMonth.count,
+        value: Math.round(wonThisMonth.value),
+      },
+      winRate90d,
+      overdueDeals: { count: overdueCount },
+      ordersUnpaid: { count: unpaid.count, remainingSum: Math.round(remainingSum) },
+      quotesSentWaiting: { count: sentQuotesCount },
+      orderStatusCounts: {
+        pending:          sc['pending']          ?? 0,
+        waiting_for_info: sc['waiting_for_info'] ?? 0,
+        in_progress:      sc['in_progress']      ?? 0,
+        printing:         sc['printing']         ?? 0,
+        quality_check:    sc['quality_check']    ?? 0,
+        packaging:        sc['packaging']        ?? 0,
+        done:             sc['done']             ?? 0,
+        on_hold:          sc['on_hold']          ?? 0,
+        cancelled:        sc['cancelled']        ?? 0,
       },
     };
   }

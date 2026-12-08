@@ -1,6 +1,6 @@
 import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
-import { DashboardService, DashboardStats, AdminDashboardData, UserDashboardData } from './dashboard.service';
+import { DashboardService, DashboardStats, AdminDashboardData, UserDashboardData, SalesSummary } from './dashboard.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @ApiTags('dashboard')
@@ -241,11 +241,22 @@ export class DashboardController {
     data: any[];
   }> {
     const monthlyData = await this.dashboardService.getMonthlyOrderData();
-    
+
     return {
       success: true,
       message: 'Monthly order data retrieved successfully',
       data: monthlyData,
     };
+  }
+
+  @Get('sales-summary')
+  @ApiOperation({
+    summary: 'Get live sales summary for admin dashboard',
+    description: 'Pipeline value, won deals this month, win rate, overdue deals, unpaid delivered orders, quotes waiting',
+  })
+  @ApiResponse({ status: 200, description: 'Sales summary retrieved successfully' })
+  async getSalesSummary(): Promise<{ success: boolean; data: SalesSummary }> {
+    const data = await this.dashboardService.getSalesSummary();
+    return { success: true, data };
   }
 }
