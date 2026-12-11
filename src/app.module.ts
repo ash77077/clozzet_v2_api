@@ -44,6 +44,7 @@ import { SalesSeederModule } from './sales-seeder/sales-seeder.module';
 import { MigrationModule } from './migration/migration.module';
 import { HrModule } from './hr/hr.module';
 import { InquiriesModule } from './inquiries/inquiries.module';
+import { ShopModule } from './shop/shop.module';
 
 @Module({
   imports: [
@@ -98,6 +99,7 @@ import { InquiriesModule } from './inquiries/inquiries.module';
     MigrationModule,
     HrModule,
     InquiriesModule,
+    ShopModule,
   ],
   controllers: [AppController],
   providers: [AppService],
