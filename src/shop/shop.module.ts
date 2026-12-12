@@ -8,6 +8,8 @@ import { ShopMediaModule } from './media/shop-media.module';
 import { ShopOrdersModule } from './shop-orders/shop-orders.module';
 import { ShopPromoCodesModule } from './shop-promo-codes/shop-promo-codes.module';
 import { PaymentsModule } from './payments/payments.module';
+import { ShopCustomersModule } from './shop-customers/shop-customers.module';
+import { ShopAuthModule } from './shop-auth/shop-auth.module';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { PaymentsModule } from './payments/payments.module';
     ShopPromoCodesModule,
     PaymentsModule,
     ShopOrdersModule,
+    ShopCustomersModule,
+    ShopAuthModule,
   ],
 })
 export class ShopModule {}

@@ -20,4 +20,19 @@ export default () => ({
     maxFileSize: parseInt(process.env.MAX_FILE_SIZE || '5242880', 10), // 5MB
     path: process.env.UPLOAD_PATH || './uploads',
   },
+  shopJwt: {
+    secret: process.env.SHOP_JWT_SECRET || 'shop-secret-key',
+    expiresIn: '15m',
+    refreshSecret: process.env.SHOP_JWT_REFRESH_SECRET || 'shop-refresh-secret-key',
+    refreshExpiresIn: '30d',
+  },
+  google: {
+    shopClientId: process.env.GOOGLE_SHOP_CLIENT_ID || '',
+  },
+  apple: {
+    serviceId: process.env.APPLE_SERVICE_ID || '',
+    teamId: process.env.APPLE_TEAM_ID || '',
+    keyId: process.env.APPLE_KEY_ID || '',
+    privateKey: process.env.APPLE_PRIVATE_KEY || '',
+  },
 });
