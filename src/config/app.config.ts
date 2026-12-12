@@ -35,4 +35,7 @@ export default () => ({
     keyId: process.env.APPLE_KEY_ID || '',
     privateKey: process.env.APPLE_PRIVATE_KEY || '',
   },
+  shopNotifications: {
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
+  },
 });

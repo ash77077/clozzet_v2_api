@@ -29,6 +29,7 @@ import {
   type PaymentStatusResult,
 } from '../payments/payment-provider.interface';
 import { ShopImage } from '../common/types';
+import { ShopNotificationsService } from '../notifications/shop-notifications.service';
 
 type LocalizedString = { hy: string; en?: string; ru?: string };
 
@@ -87,6 +88,7 @@ export class ShopOrdersService {
     @Inject(PAYMENT_PROVIDER)
     private readonly paymentProvider: IPaymentProvider,
     private readonly config: ConfigService,
+    private readonly notifications: ShopNotificationsService,
   ) {}
 
   // -----------------------------------------------------------------
@@ -568,7 +570,16 @@ export class ShopOrdersService {
 
     await order.save();
     this.logger.log(`Order ${order.orderNumber} paid`);
-    // TODO: emit 'shop.order.paid' event for notifications (prompt 09)
+
+    // Fire-and-forget: notifications must never throw up to the caller.
+    this.notifications
+      .notifyOrderPaid(order)
+      .catch((err) =>
+        this.logger.warn(
+          `notifyOrderPaid dispatch failed for ${order.orderNumber}: ${(err as Error).message}`,
+        ),
+      );
+
     return order;
   }
 

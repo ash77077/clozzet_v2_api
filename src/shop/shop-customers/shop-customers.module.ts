@@ -10,6 +10,7 @@ import {
 } from '../shop-orders/schemas/shop-order.schema';
 import { ShopCustomersService } from './shop-customers.service';
 import { ShopMeController } from './shop-me.controller';
+import { ShopCustomersAdminController } from './shop-customers.admin.controller';
 
 @Module({
   imports: [
@@ -20,7 +21,7 @@ import { ShopMeController } from './shop-me.controller';
       { name: ShopOrder.name, schema: ShopOrderSchema },
     ]),
   ],
-  controllers: [ShopMeController],
+  controllers: [ShopMeController, ShopCustomersAdminController],
   providers: [ShopCustomersService],
   exports: [ShopCustomersService, MongooseModule],
 })

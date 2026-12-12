@@ -277,4 +277,75 @@ export class ShopCustomersService {
       .limit(20)
       .lean();
   }
+
+  // -------------------------------------------------------------------
+  // Admin — list and detail
+  // -------------------------------------------------------------------
+  /**
+   * Paginated admin list. Search matches email, firstName, lastName or phone.
+   */
+  async findAllAdmin(query: {
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    items: ShopCustomerDocument[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(200, Math.max(1, Number(query.limit) || 20));
+
+    const filter: any = {};
+    if (query.search && query.search.trim()) {
+      const safe = query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = new RegExp(safe, 'i');
+      filter.$or = [
+        { email: rx },
+        { firstName: rx },
+        { lastName: rx },
+        { phone: rx },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.customerModel
+        .find(filter)
+        .select('-emailCodeHash -emailCodeExpiresAt -emailCodeAttempts')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .exec(),
+      this.customerModel.countDocuments(filter).exec(),
+    ]);
+
+    return { items, total, page, limit };
+  }
+
+  /**
+   * Admin detail — customer + their last 20 orders (as lean plain objects).
+   */
+  async findOneAdmin(id: string): Promise<{
+    customer: ShopCustomerDocument;
+    orders: any[];
+  }> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Customer not found');
+    }
+    const customer = await this.customerModel
+      .findById(id)
+      .select('-emailCodeHash -emailCodeExpiresAt -emailCodeAttempts')
+      .exec();
+    if (!customer) throw new NotFoundException('Customer not found');
+
+    const orders = await this.orderModel
+      .find({ customerId: customer._id })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean()
+      .exec();
+
+    return { customer, orders };
+  }
 }

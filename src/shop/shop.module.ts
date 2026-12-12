@@ -10,6 +10,8 @@ import { ShopPromoCodesModule } from './shop-promo-codes/shop-promo-codes.module
 import { PaymentsModule } from './payments/payments.module';
 import { ShopCustomersModule } from './shop-customers/shop-customers.module';
 import { ShopAuthModule } from './shop-auth/shop-auth.module';
+import { ShopReportsModule } from './reports/shop-reports.module';
+import { ShopNotificationsModule } from './notifications/shop-notifications.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { ShopAuthModule } from './shop-auth/shop-auth.module';
     ShopOrdersModule,
     ShopCustomersModule,
     ShopAuthModule,
+    ShopReportsModule,
+    ShopNotificationsModule,
   ],
 })
 export class ShopModule {}

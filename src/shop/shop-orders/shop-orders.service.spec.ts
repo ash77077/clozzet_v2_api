@@ -95,6 +95,10 @@ function build({
     ),
   };
 
+  const notifications = {
+    notifyOrderPaid: jest.fn(async () => {}),
+  };
+
   const service = new ShopOrdersService(
     productModel as any,
     promoModel as any,
@@ -103,9 +107,18 @@ function build({
     settingsModel as any,
     payment,
     config as any,
+    notifications as any,
   );
 
-  return { service, productModel, promoModel, orderModel, counterModel, payment };
+  return {
+    service,
+    productModel,
+    promoModel,
+    orderModel,
+    counterModel,
+    payment,
+    notifications,
+  };
 }
 
 describe('ShopOrdersService.quoteCart', () => {
