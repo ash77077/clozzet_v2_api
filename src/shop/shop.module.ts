@@ -5,6 +5,9 @@ import { ShopBannersModule } from './banners/shop-banners.module';
 import { ShopPagesModule } from './pages/shop-pages.module';
 import { ShopSettingsModule } from './settings/shop-settings.module';
 import { ShopMediaModule } from './media/shop-media.module';
+import { ShopOrdersModule } from './shop-orders/shop-orders.module';
+import { ShopPromoCodesModule } from './shop-promo-codes/shop-promo-codes.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -14,6 +17,9 @@ import { ShopMediaModule } from './media/shop-media.module';
     ShopPagesModule,
     ShopSettingsModule,
     ShopMediaModule,
+    ShopPromoCodesModule,
+    PaymentsModule,
+    ShopOrdersModule,
   ],
 })
 export class ShopModule {}

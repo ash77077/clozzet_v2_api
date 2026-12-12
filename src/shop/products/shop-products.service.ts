@@ -156,9 +156,86 @@ export class ShopProductsService {
           .exec()
       : [];
 
+    const category = await this.categoryModel
+      .findById(doc.categoryId)
+      .lean()
+      .exec();
+
+    // Pre-fetch categories for related products so the storefront card can
+    // route to the correct category slug without an N+1 round trip.
+    const relatedCategoryIds = Array.from(
+      new Set(related.map((r) => String(r.categoryId)).filter(Boolean)),
+    );
+    const relatedCategories = relatedCategoryIds.length
+      ? await this.categoryModel.find({ _id: { $in: relatedCategoryIds } }).lean().exec()
+      : [];
+    const catById = new Map<string, any>(
+      relatedCategories.map((c) => [String(c._id), c]),
+    );
+
     return {
       ...this.localizeProductDetail(doc, normalizedLang),
+      category: category
+        ? {
+            _id: String(category._id),
+            name: category.name,
+            slug: category.slug,
+          }
+        : undefined,
+      relatedProducts: related.map((r) => {
+        const cat = catById.get(String(r.categoryId));
+        return {
+          ...this.relatedProductCard(r),
+          categorySlug: cat?.slug,
+        };
+      }),
+      // kept for backwards compatibility with the pre-storefront shape
       related: related.map((r) => this.localizeProductCard(r, normalizedLang)),
+    };
+  }
+
+  // Related products are rendered through the storefront's product card
+  // component, which expects localised objects (not pre-resolved strings).
+  private relatedProductCard(doc: any): any {
+    const variants = Array.isArray(doc.variants) ? doc.variants : [];
+    const hasStock = variants.some((v: any) => v.isActive && v.stock > 0);
+    const minPrice = doc.price;
+
+    return {
+      id: String(doc._id),
+      _id: doc._id,
+      name: doc.name,
+      slug: doc.slug,
+      categoryId: doc.categoryId,
+      price: doc.price,
+      compareAtPrice: doc.compareAtPrice,
+      status: doc.status,
+      isNew: doc.isNew,
+      minPrice,
+      hasStock,
+      madeToOrderDays: doc.madeToOrderDays,
+      colors: (doc.colors ?? []).map((c: any) => ({
+        key: c.key,
+        name: c.name,
+        hex: c.hex,
+        images: (c.images ?? []).map((img: any) => ({
+          url: img.url,
+          publicId: img.publicId,
+          width: img.width,
+          height: img.height,
+          alt: img.alt,
+        })),
+      })),
+      sizes: doc.sizes ?? [],
+      variants: variants.map((v: any) => ({
+        sku: v.sku,
+        colorKey: v.colorKey,
+        size: v.size,
+        stock: v.stock,
+        whenOutOfStock: v.whenOutOfStock,
+        isActive: v.isActive,
+        availability: computeAvailability(v.stock, v.whenOutOfStock),
+      })),
     };
   }
 
@@ -585,14 +662,16 @@ export class ShopProductsService {
     const hasStock = variants.some((v: any) => v.isActive && v.stock > 0);
     const minPrice = doc.price;
 
+    // NOTE: the storefront product page needs the raw localised objects for
+    // hreflang alternates, canonical URLs and category-slug validation.
     return {
       id: String(doc._id),
       _id: doc._id,
-      name: resolveLocalized(doc.name, lang),
-      slug: resolveLocalized(doc.slug, lang),
-      description: resolveLocalized(doc.description, lang),
-      composition: resolveLocalized(doc.composition, lang),
-      care: resolveLocalized(doc.care, lang),
+      name: doc.name,
+      slug: doc.slug,
+      description: doc.description,
+      composition: doc.composition,
+      care: doc.care,
       categoryId: doc.categoryId,
       price: doc.price,
       compareAtPrice: doc.compareAtPrice,
@@ -604,24 +683,19 @@ export class ShopProductsService {
       madeToOrderDays: doc.madeToOrderDays,
       colors: (doc.colors ?? []).map((c: any) => ({
         key: c.key,
-        name: resolveLocalized(c.name, lang),
+        name: c.name,
         hex: c.hex,
         images: (c.images ?? []).map((img: any) => ({
           url: img.url,
           publicId: img.publicId,
           width: img.width,
           height: img.height,
-          alt: resolveLocalized(img.alt, lang),
+          alt: img.alt,
         })),
       })),
       sizes: doc.sizes ?? [],
       variants,
-      seo: doc.seo
-        ? {
-            title: resolveLocalized(doc.seo.title, lang),
-            description: resolveLocalized(doc.seo.description, lang),
-          }
-        : undefined,
+      seo: doc.seo,
     };
   }
 }
