@@ -57,7 +57,7 @@ export class ShopMediaController {
     return this.service.upload(file, productId, colorKey);
   }
 
-  @Delete(':publicId(*)')
+  @Delete('*publicId')
   remove(@Param('publicId') publicId: string) {
     return this.service.delete(publicId);
   }
