@@ -121,7 +121,30 @@ export class ShopProductsService {
       this.productModel.countDocuments(filter).exec(),
     ]);
 
-    const items = docs.map((doc) => this.localizeProductCard(doc, lang));
+    // Pre-fetch the referenced categories so each card can link to its
+    // *own* category slug (needed by the home-page "new arrivals" grid
+    // where products cross categories).
+    const productCategoryIds = Array.from(
+      new Set(docs.map((d) => String(d.categoryId)).filter(Boolean)),
+    );
+    const productCategories = productCategoryIds.length
+      ? await this.categoryModel
+          .find({ _id: { $in: productCategoryIds } })
+          .lean()
+          .exec()
+      : [];
+    const catSlugById = new Map<string, any>(
+      productCategories.map((c) => [String(c._id), c.slug]),
+    );
+
+    const items = docs.map((doc) => {
+      const card = this.localizeProductCard(doc, lang);
+      const catSlug = catSlugById.get(String(doc.categoryId));
+      if (catSlug) {
+        card.categorySlug = resolveLocalized(catSlug, lang);
+      }
+      return card;
+    });
 
     return {
       items,
