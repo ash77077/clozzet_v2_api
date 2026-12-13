@@ -26,14 +26,17 @@ export class ShopImageDto {
   @IsString()
   url: string;
 
+  @IsOptional()
   @IsString()
-  publicId: string;
+  publicId?: string;
 
+  @IsOptional()
   @IsInt()
-  width: number;
+  width?: number;
 
+  @IsOptional()
   @IsInt()
-  height: number;
+  height?: number;
 
   @IsOptional()
   @IsObject()
