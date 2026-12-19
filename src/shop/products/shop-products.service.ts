@@ -30,6 +30,8 @@ export interface FindPublicQuery {
   sort?: 'newest' | 'price_asc' | 'price_desc';
   page?: number;
   limit?: number;
+  search?: string;
+  isNew?: boolean;
 }
 
 const PUBLIC_DEFAULT_LIMIT = 24;
@@ -73,6 +75,24 @@ export class ShopProductsService {
 
     if (query.size) filter.sizes = query.size;
     if (query.color) filter['colors.key'] = query.color;
+
+    if (query.isNew) filter.isNew = true;
+
+    // Free-text search across localised `name` fields. We use a case-
+    // insensitive regex so partial matches work; a full text index would be
+    // the next step if this becomes a hot path.
+    if (query.search && query.search.trim()) {
+      const escaped = query.search
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = new RegExp(escaped, 'i');
+      filter.$or = [
+        { 'name.hy': rx },
+        { 'name.en': rx },
+        { 'name.ru': rx },
+        { tags: rx },
+      ];
+    }
 
     if (query.minPrice !== undefined || query.maxPrice !== undefined) {
       filter.price = {};

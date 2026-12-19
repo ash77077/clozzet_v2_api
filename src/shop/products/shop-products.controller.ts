@@ -44,6 +44,8 @@ export class ShopProductsPublicController {
     @Query('sort') sort?: 'newest' | 'price_asc' | 'price_desc',
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('search') search?: string,
+    @Query('isNew') isNew?: string,
   ) {
     return this.service.findPublic({
       lang: normalizeLang(lang),
@@ -56,6 +58,8 @@ export class ShopProductsPublicController {
       sort,
       page: page !== undefined ? Number(page) : undefined,
       limit: limit !== undefined ? Number(limit) : undefined,
+      search,
+      isNew: isNew === 'true' ? true : undefined,
     });
   }
 

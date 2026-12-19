@@ -1,7 +1,7 @@
-import { Controller, Get, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ShopReportsService } from './shop-reports.service';
+import { ShopReportsService, ReportPeriod } from './shop-reports.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Role, Roles } from '../../common/decorators/roles.decorator';
@@ -15,22 +15,44 @@ export class ShopReportsController {
   constructor(private readonly service: ShopReportsService) {}
 
   @Get('summary')
-  summary() {
-    return this.service.getSummary();
+  summary(
+    @Query('period') period?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const p: ReportPeriod = (['day', 'week', 'month', 'custom'] as const).includes(period as any)
+      ? (period as ReportPeriod)
+      : 'month';
+    return this.service.getSummary(p, from, to);
   }
 
   @Get('orders-csv')
-  async ordersCsv(@Res() res: Response): Promise<void> {
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="orders-${new Date().toISOString().slice(0, 10)}.csv"`,
-    );
-    // UTF-8 BOM so Excel detects the encoding for Armenian/Cyrillic cells.
-    res.write('﻿');
-    for await (const chunk of this.service.streamOrdersCsv()) {
-      res.write(chunk);
+  async ordersCsv(
+    @Query('period') period?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Res() res?: Response,
+  ): Promise<void> {
+    const p: ReportPeriod | undefined = (['day', 'week', 'month', 'custom'] as const).includes(period as any)
+      ? (period as ReportPeriod)
+      : undefined;
+    res!.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res!.setHeader('Content-Disposition', `attachment; filename="orders-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res!.write('﻿'); // UTF-8 BOM for Excel
+    for await (const chunk of this.service.streamOrdersCsv(p, from, to)) {
+      res!.write(chunk);
     }
-    res.end();
+    res!.end();
+  }
+
+  @Get('low-stock-csv')
+  async lowStockCsv(@Res() res?: Response): Promise<void> {
+    res!.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res!.setHeader('Content-Disposition', `attachment; filename="low-stock-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res!.write('﻿');
+    for await (const chunk of this.service.streamLowStockCsv()) {
+      res!.write(chunk);
+    }
+    res!.end();
   }
 }

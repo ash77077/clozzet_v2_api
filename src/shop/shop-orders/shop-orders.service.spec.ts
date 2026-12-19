@@ -99,6 +99,10 @@ function build({
     notifyOrderPaid: jest.fn(async () => {}),
   };
 
+  const fiscal = {
+    issueReceipt: jest.fn(async () => ({ number: '', issuedAt: new Date() })),
+  };
+
   const service = new ShopOrdersService(
     productModel as any,
     promoModel as any,
@@ -108,6 +112,7 @@ function build({
     payment,
     config as any,
     notifications as any,
+    fiscal as any,
   );
 
   return {
@@ -118,6 +123,7 @@ function build({
     counterModel,
     payment,
     notifications,
+    fiscal,
   };
 }
 

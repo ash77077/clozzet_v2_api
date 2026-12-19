@@ -190,6 +190,33 @@ export class ShopOrder extends Document {
 
   @Prop({ type: Types.ObjectId, ref: 'User' })
   customerId?: Types.ObjectId;
+
+  // Language the customer used at checkout — drives customer email templates.
+  @Prop({ default: 'hy' })
+  lang: string;
+
+  // Fiscal receipt (e-HDM). `not_required` is the default so existing orders
+  // (and pre-integration orders) do not accidentally surface as pending in
+  // the admin UI. `markPaid` flips this to `pending`, and a real provider
+  // will advance it to `issued` once a receipt number comes back. See
+  // `docs/shop/EHDM.md` for the integration contract.
+  @Prop({
+    type: {
+      status: {
+        type: String,
+        enum: ['not_required', 'pending', 'issued', 'failed'],
+        default: 'not_required',
+      },
+      number: String,
+      issuedAt: Date,
+    },
+    default: () => ({ status: 'not_required' }),
+  })
+  fiscalReceipt: {
+    status: 'not_required' | 'pending' | 'issued' | 'failed';
+    number?: string;
+    issuedAt?: Date;
+  };
 }
 
 export const ShopOrderSchema = SchemaFactory.createForClass(ShopOrder);

@@ -27,12 +27,14 @@ import { ShopOrdersAdminController } from './shop-orders.admin.controller';
 import { MockPaymentController } from './mock-payment.controller';
 import { PaymentsModule } from '../payments/payments.module';
 import { ShopNotificationsModule } from '../notifications/shop-notifications.module';
+import { FiscalModule } from '../fiscal/fiscal.module';
 
 @Module({
   imports: [
     ConfigModule,
     PaymentsModule,
     ShopNotificationsModule,
+    FiscalModule,
     MongooseModule.forFeature([
       { name: ShopOrder.name, schema: ShopOrderSchema },
       { name: ShopOrderCounter.name, schema: ShopOrderCounterSchema },

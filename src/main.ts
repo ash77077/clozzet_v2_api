@@ -35,8 +35,10 @@ async function bootstrap() {
     }),
   );
 
-  // API prefix
-  app.setGlobalPrefix('api');
+  // API prefix. sitemap.xml must stay at the root so crawlers find it.
+  app.setGlobalPrefix('api', {
+    exclude: ['sitemap.xml'],
+  });
 
   // Swagger Documentation
   const config = new DocumentBuilder()

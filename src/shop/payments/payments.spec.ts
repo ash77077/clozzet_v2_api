@@ -70,6 +70,7 @@ function buildService(orderDoc: any, options: {
   const orderModel: any = {
     findOne: jest.fn(() => ({ exec: async () => orderDoc })),
     create: jest.fn(),
+    updateOne: jest.fn(() => ({ exec: async () => ({ matchedCount: 1, modifiedCount: 1 }) })),
     find: jest.fn(() => ({
       limit: () => ({ exec: async () => [] }),
       exec: async () => [],
@@ -78,6 +79,14 @@ function buildService(orderDoc: any, options: {
   const counterModel: any = {};
   const settingsModel: any = {};
   const provider = options.provider ?? new MockPaymentProvider();
+  const notifications: any = {
+    notifyOrderPaid: jest.fn(async () => {}),
+    notifyCustomerShipped: jest.fn(async () => {}),
+    notifyCustomerReadyForPickup: jest.fn(async () => {}),
+  };
+  const fiscal: any = {
+    issueReceipt: jest.fn(async () => ({ number: '', issuedAt: new Date() })),
+  };
   const service = new ShopOrdersService(
     productModel,
     promoModel,
@@ -86,8 +95,10 @@ function buildService(orderDoc: any, options: {
     settingsModel,
     provider,
     makeConfig() as any,
+    notifications,
+    fiscal,
   );
-  return { service, productModel, promoModel, orderModel, promoUpdate, provider };
+  return { service, productModel, promoModel, orderModel, promoUpdate, provider, notifications, fiscal };
 }
 
 describe('ShopOrdersService.processMockPaymentReturn', () => {

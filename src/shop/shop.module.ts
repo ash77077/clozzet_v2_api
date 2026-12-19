@@ -12,6 +12,8 @@ import { ShopCustomersModule } from './shop-customers/shop-customers.module';
 import { ShopAuthModule } from './shop-auth/shop-auth.module';
 import { ShopReportsModule } from './reports/shop-reports.module';
 import { ShopNotificationsModule } from './notifications/shop-notifications.module';
+import { FiscalModule } from './fiscal/fiscal.module';
+import { ShopSitemapModule } from './sitemap/shop-sitemap.module';
 
 @Module({
   imports: [
@@ -28,6 +30,8 @@ import { ShopNotificationsModule } from './notifications/shop-notifications.modu
     ShopAuthModule,
     ShopReportsModule,
     ShopNotificationsModule,
+    FiscalModule,
+    ShopSitemapModule,
   ],
 })
 export class ShopModule {}

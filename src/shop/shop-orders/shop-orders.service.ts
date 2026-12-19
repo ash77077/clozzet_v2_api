@@ -30,6 +30,8 @@ import {
 } from '../payments/payment-provider.interface';
 import { ShopImage } from '../common/types';
 import { ShopNotificationsService } from '../notifications/shop-notifications.service';
+import { FISCAL_PROVIDER } from '../fiscal/fiscal.module';
+import type { FiscalReceiptProvider } from '../fiscal/fiscal-receipt.interface';
 
 type LocalizedString = { hy: string; en?: string; ru?: string };
 
@@ -89,6 +91,8 @@ export class ShopOrdersService {
     private readonly paymentProvider: IPaymentProvider,
     private readonly config: ConfigService,
     private readonly notifications: ShopNotificationsService,
+    @Inject(FISCAL_PROVIDER)
+    private readonly fiscal: FiscalReceiptProvider,
   ) {}
 
   // -----------------------------------------------------------------
@@ -359,6 +363,7 @@ export class ShopOrdersService {
         promoCode: dto.promoCode?.toUpperCase().trim(),
         promoCodeId: promoDoc?._id,
         accessToken,
+        lang: dto.lang ?? 'hy',
         history: [
           { timestamp: now, event: 'created', note: 'Order placed' },
         ],
@@ -580,6 +585,51 @@ export class ShopOrdersService {
         ),
       );
 
+    // Fiscal receipt — flag as pending synchronously so admins see it right
+    // away, then kick off the (stubbed) issuance. A real e-HDM provider will
+    // persist the returned receipt number; the noop provider leaves it empty
+    // and the order simply stays in `pending`.
+    this.orderModel
+      .updateOne(
+        { _id: order._id },
+        { $set: { 'fiscalReceipt.status': 'pending' } },
+      )
+      .exec()
+      .catch((err) =>
+        this.logger.warn(
+          `fiscalReceipt pending flag failed for ${order.orderNumber}: ${(err as Error).message}`,
+        ),
+      );
+
+    this.fiscal
+      .issueReceipt(order)
+      .then((result) => {
+        if (result.number) {
+          this.orderModel
+            .updateOne(
+              { _id: order._id },
+              {
+                $set: {
+                  'fiscalReceipt.status': 'issued',
+                  'fiscalReceipt.number': result.number,
+                  'fiscalReceipt.issuedAt': result.issuedAt,
+                },
+              },
+            )
+            .exec()
+            .catch((err) =>
+              this.logger.warn(
+                `fiscalReceipt issued update failed for ${order.orderNumber}: ${(err as Error).message}`,
+              ),
+            );
+        }
+      })
+      .catch((err) =>
+        this.logger.warn(
+          `fiscal issueReceipt failed for ${order.orderNumber}: ${(err as Error).message}`,
+        ),
+      );
+
     return order;
   }
 
@@ -781,6 +831,22 @@ export class ShopOrdersService {
       note,
     });
     await doc.save();
+
+    // Customer email notifications — fire-and-forget, never block the response.
+    if (status === 'shipped') {
+      this.notifications
+        .notifyCustomerShipped(doc)
+        .catch((err) =>
+          this.logger.warn(`notifyCustomerShipped failed for ${doc.orderNumber}: ${(err as Error).message}`),
+        );
+    } else if (status === 'processing' && doc.delivery?.method === 'pickup') {
+      this.notifications
+        .notifyCustomerReadyForPickup(doc)
+        .catch((err) =>
+          this.logger.warn(`notifyCustomerReadyForPickup failed for ${doc.orderNumber}: ${(err as Error).message}`),
+        );
+    }
+
     return doc;
   }
 
