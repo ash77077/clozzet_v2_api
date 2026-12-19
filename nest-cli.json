@@ -7,11 +7,11 @@
     "assets": [
       {
         "include": "quotes/pdf/fonts/**/*.ttf",
-        "outDir": "./dist"
+        "outDir": "./dist/src"
       },
       {
         "include": "quotes/pdf/i18n/**/*.json",
-        "outDir": "./dist"
+        "outDir": "./dist/src"
       }
     ]
   }
