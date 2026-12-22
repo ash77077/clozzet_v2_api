@@ -130,7 +130,7 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
     }
 
     // Join the order room
-    client.join(`order:${orderId}`);
+    void client.join(`order:${orderId}`);
 
     // Track in our map
     if (!this.orderRooms.has(orderId)) {
@@ -155,7 +155,7 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
     }
 
     // Leave the order room
-    client.leave(`order:${orderId}`);
+    void client.leave(`order:${orderId}`);
 
     // Remove from our map
     const room = this.orderRooms.get(orderId);

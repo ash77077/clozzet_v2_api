@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsEnum, IsArray, IsOptional, Matches } from 'class-validator';
+import { IsString, IsEnum, IsArray, IsOptional, Matches } from 'class-validator';
 
 export class CreateCalendarOverrideDto {
   @IsString()

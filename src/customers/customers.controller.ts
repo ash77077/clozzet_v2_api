@@ -532,11 +532,11 @@ export class CustomersController {
     for (const line of lines) {
       // Try to match different date formats at the start of the line
       // Format 1: YYYY-MM-DD: text or YYYY/MM/DD: text
-      const match1 = line.match(/^(\d{4}[-/]\d{1,2}[-/]\d{1,2})\s*[:\-]\s*(.+)$/);
+      const match1 = line.match(/^(\d{4}[-/]\d{1,2}[-/]\d{1,2})\s*[:-]\s*(.+)$/);
       // Format 2: DD-MM-YYYY: text or DD/MM/YYYY: text
-      const match2 = line.match(/^(\d{1,2}[-/]\d{1,2}[-/]\d{4})\s*[:\-]\s*(.+)$/);
+      const match2 = line.match(/^(\d{1,2}[-/]\d{1,2}[-/]\d{4})\s*[:-]\s*(.+)$/);
       // Format 3: DD.MM.YYYY: text
-      const match3 = line.match(/^(\d{1,2}\.\d{1,2}\.\d{4})\s*[:\-]\s*(.+)$/);
+      const match3 = line.match(/^(\d{1,2}\.\d{1,2}\.\d{4})\s*[:-]\s*(.+)$/);
 
       if (match1) {
         const dateStr = match1[1].replace(/\//g, '-');

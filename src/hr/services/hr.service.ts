@@ -418,7 +418,7 @@ export class HrService {
       await session.abortTransaction();
       throw err;
     } finally {
-      session.endSession();
+      await session.endSession();
     }
   }
 

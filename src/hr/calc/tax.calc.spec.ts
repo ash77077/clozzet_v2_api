@@ -5,7 +5,6 @@ import {
   calcHealthInsurance,
   grossUp,
   DEFAULT_TAX_RATES,
-  TaxRateData,
 } from './tax.calc';
 import { taxDeadline } from './date.util';
 

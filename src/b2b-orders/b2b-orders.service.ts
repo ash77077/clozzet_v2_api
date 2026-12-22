@@ -55,7 +55,7 @@ export class B2BOrdersService {
         .find({ companyId })
         .sort({ createdAt: -1 })
         .exec();
-    } catch (error) {
+    } catch {
       // User has no company associated - return empty orders
       return [];
     }

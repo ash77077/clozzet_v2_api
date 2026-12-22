@@ -28,7 +28,14 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-floating-promises': 'warn',
-      '@typescript-eslint/no-unsafe-argument': 'warn'
+      '@typescript-eslint/no-unsafe-argument': 'warn',
+      // `const { password, ...rest } = user` and _prefixed arguments are deliberate
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { ignoreRestSiblings: true, argsIgnorePattern: '^_' },
+      ],
+      // git checks files out with CRLF on Windows and LF elsewhere
+      'prettier/prettier': ['error', { endOfLine: 'auto' }],
     },
   },
 );

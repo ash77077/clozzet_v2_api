@@ -24,7 +24,7 @@ export function generateSlug(text: string): string {
   const map: Record<string, string> = { ...hy, ...ru };
 
   // Handle the Armenian digraph "ու" first (two chars → "u") before per-char mapping.
-  let input = (text ?? '').replace(/ու/g, 'u').replace(/Ու/g, 'U').replace(/ՈՒ/g, 'U');
+  const input = (text ?? '').replace(/ու/g, 'u').replace(/Ու/g, 'U').replace(/ՈՒ/g, 'U');
 
   return input
     .split('').map((c) => (map[c] !== undefined ? map[c] : c)).join('')

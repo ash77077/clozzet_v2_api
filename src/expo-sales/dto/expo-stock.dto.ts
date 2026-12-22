@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsString, IsNumber, IsOptional, IsArray, ValidateNested,
-  Min, IsEnum, IsIn,
+  Min,
 } from 'class-validator';
 
 export class ExpoStockItemDto {

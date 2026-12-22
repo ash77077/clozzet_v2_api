@@ -78,7 +78,7 @@ export class PurchasesService {
       await session.abortTransaction();
       throw e;
     } finally {
-      session.endSession();
+      await session.endSession();
     }
   }
 
@@ -172,7 +172,7 @@ export class PurchasesService {
       await session.abortTransaction();
       throw e;
     } finally {
-      session.endSession();
+      await session.endSession();
     }
   }
 
@@ -221,7 +221,7 @@ export class PurchasesService {
       await session.abortTransaction();
       throw e;
     } finally {
-      session.endSession();
+      await session.endSession();
     }
   }
 

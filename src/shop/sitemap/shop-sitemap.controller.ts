@@ -11,13 +11,30 @@ const BASE_URL = 'https://clozzet.am';
 const LANGS = ['hy', 'en', 'ru'] as const;
 type Lang = (typeof LANGS)[number];
 
+/** Public corporate pages ('' = the Shop / Corporate split landing page). */
+const CORPORATE_PATHS = [
+  '/',
+  '/corporate',
+  '/about',
+  '/services',
+  '/services/bulk-orders',
+  '/services/design',
+  '/services/embroidery',
+  '/services/printing',
+  '/portfolio',
+  '/contact',
+  '/privacy',
+  '/terms',
+  '/cookies',
+];
+
 interface UrlEntry {
   /** Fully qualified canonical URL for the primary (Armenian) language. */
   loc: string;
   /** ISO 8601 last-modified timestamp. */
   lastmod?: string;
   /** Per-language alternates. Keys are IETF language tags. */
-  alternates: Record<Lang, string>;
+  alternates: Partial<Record<Lang, string>>;
 }
 
 function escapeXml(value: string): string {
@@ -53,6 +70,12 @@ export class ShopSitemapController {
   @Header('Cache-Control', 'public, max-age=3600')
   async getSitemap(@Res() res: Response): Promise<void> {
     const entries: UrlEntry[] = [];
+
+    // 0. Corporate site + the split landing page. nginx sends /sitemap.xml to
+    //    this API, so these must be listed here too (single-language URLs).
+    for (const path of CORPORATE_PATHS) {
+      entries.push({ loc: `${BASE_URL}${path}`, alternates: {} });
+    }
 
     // 1. Shop home — one entry (hy primary, alternates for en/ru + x-default)
     entries.push({
@@ -161,10 +184,12 @@ export class ShopSitemapController {
           `    <xhtml:link rel="alternate" hreflang="${lang}" href="${escapeXml(href)}" />`,
         );
       }
-      // x-default always points to the Armenian URL.
-      lines.push(
-        `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(entry.alternates.hy)}" />`,
-      );
+      // x-default always points to the Armenian URL (shop entries only).
+      if (entry.alternates.hy) {
+        lines.push(
+          `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(entry.alternates.hy)}" />`,
+        );
+      }
       lines.push('  </url>');
     }
 
